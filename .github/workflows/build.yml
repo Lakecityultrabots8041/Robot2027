@@ -1,0 +1,70 @@
+name: Build
+
+# Runs on every pull request into main, and on every push to main.
+# A green check means the robot code compiled and all tests passed.
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+# If you push again before the last run finishes, cancel the old run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compile and test
+    # WPILib 2027 needs Ubuntu 26.04.
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # WPILib changes its Java version between seasons, so use the one the project asks for.
+      - name: Find the Java version
+        id: java
+        run: |
+          if [ ! -f build.gradle ]; then
+            if [ -n "$(git ls-files '*.java')" ]; then
+              echo "::error::There is Java code, but no build.gradle in the main folder."
+              exit 1
+            fi
+            echo "::notice::There is no robot code yet, so there is nothing to build."
+            exit 0
+          fi
+          version=$(grep -oE 'VERSION_[0-9]+' build.gradle | head -n 1 | cut -d_ -f2)
+          if [ -z "$version" ]; then
+            echo "::error::build.gradle does not say which Java version to use."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        if: steps.java.outputs.version
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
+
+      - name: Cache Gradle and WPILib downloads
+        if: steps.java.outputs.version
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle', 'gradlew', 'vendordeps/*.json') }}
+          restore-keys: ${{ runner.os }}-gradle-
+
+      - name: Build and test
+        if: steps.java.outputs.version
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build --no-daemon
