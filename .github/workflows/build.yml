@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # WPILib changes its Java version between seasons, so use the one the project asks for.
       - name: Find the Java version
@@ -48,14 +48,14 @@ jobs:
 
       - name: Set up Java
         if: steps.java.outputs.version
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ steps.java.outputs.version }}
 
       - name: Cache Gradle and WPILib downloads
         if: steps.java.outputs.version
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
